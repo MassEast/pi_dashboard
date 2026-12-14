@@ -280,7 +280,7 @@ class LastenradGame(party_games._Game):
         self.state = "play"
         self.screen = "play"
         self.score = 0
-        self._over_key = None
+        self.reset_round_result()
         if mode in (M.ENDLOS, M.TAGES):
             self.run.lef_line = (random.choice(M.LEF_LINES[:2]), 2.6)
 

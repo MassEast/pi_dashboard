@@ -458,6 +458,30 @@ def check_crash_then_over():
     return g
 
 
+def check_name_after_again(g):
+    """A name typed for one round must not hide the name button of the next
+    (NOCHMAL and MENÜ -> new run both start rounds without reset())."""
+    for path in ("again", "menu"):
+        g.update(g.over_at + party_games.GAME_OVER_TAP_DELAY_SECONDS + 0.1)
+        g.draw(GAME_SURF)
+        assert "name" in g.buttons, path
+        g.tap(*g.buttons["name"].center)
+        g.name_text = "Testi"
+        g.save_name()
+        g.draw(GAME_SURF)
+        assert g.named and "name" not in g.buttons
+        g.tap(*g.buttons[path].center)
+        if path == "menu":
+            assert g.screen == "menu"
+            tap_ui(g, "endlos")
+        assert g.state == "play" and not g.named and g.entry_id is None, (path, g.state, g.named)
+        g.game_over("test")
+        g.update(g.over_at + party_games.GAME_OVER_TAP_DELAY_SECONDS + 0.1)
+        g.draw(GAME_SURF)
+        assert "name" in g.buttons, f"no name button after {path}"
+    print("name: NOCHMAL / MENÜ after naming a round offer the name button again")
+
+
 def check_rotation():
     g = new_game()
     start(g, M.ENDLOS)
@@ -862,6 +886,7 @@ def main():
     check_tilt()
     g_over = check_crash_then_over()
     check_thumbnails(g_over)
+    check_name_after_again(g_over)
     check_rotation()
     check_camera_and_parallax()
     check_tagesladung()

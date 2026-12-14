@@ -117,16 +117,22 @@ class _Game:
         self.over_at = 0.0
         self.over_text = ""
         self.buttons = {}
+        self.key_rects = []  # (rect, token) of the on-screen keyboard
+        self._over_surf = None
+        self.row_rects = []  # (rect, entry) of the visible Bestenliste rows
+        self.reset_round_result()
+
+    def reset_round_result(self):
+        """Forgets the last round's stored entry/name. reset() calls it; games
+        that start a new round without reset() (LASTENRAD) must call it too,
+        or the next round keeps "named" and offers no name button."""
         self.name_entry = False  # game-over panel shows the (optional) name keyboard
         self.name_text = ""
-        self.key_rects = []  # (rect, token) of the on-screen keyboard
         self.place = None  # 0-based place in the Bestenliste once saved
         self.entry_id = None  # this round's stored entry (for adding the name)
         self.named = False  # a name was added to this round
         self.list_top = None  # first visible Bestenliste row; None = scrolled to this round
         self._over_key = None  # what the cached game-over dialog (_over_surf) shows
-        self._over_surf = None
-        self.row_rects = []  # (rect, entry) of the visible Bestenliste rows
         self.viewing = None  # (entry, picture) shown over the list after tapping a row that has one
 
     def tap(self, x, y):
