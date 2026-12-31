@@ -168,6 +168,12 @@ through the JSON files in `logs/`:
 - `kiosk/pinnwand.py` — pinnwand.exe: MoaBeats' "pinnwand" chat channel read/written via a guest account
   (config `MOABEATS.PINNWAND_USER/PASSWORD`), opened from the strip at the bottom of wg.txt;
   `tests/test_pinnwand.py` runs against `tests/fake_moabeats_server.py`.
+- Party mode (config `PARTY_MODE`, e.g. Silvester `12-31 14:00`..`01-01 14:00`, wraps the year): the home
+  screen becomes a party screen (`draw_party_screen()`: rotating headlines + countdown, AFM-Test button,
+  the spiele.exe games list via the shared `_draw_games_list()`), re-rolled on wake and every
+  `PARTY_ROLL_SECONDS` without taps, 1 in `NORMAL_ONE_IN` shows the normal desktop (Start -> Party! back).
+  No emotion prompt in the window (guests). Its texts live only in config.json (private),
+  `tests/test_party_mode.py`.
 - Night mode (config `NIGHT_MODE`): the finished frame is multiplied with a warm tint in the time
   window (`apply_night_mode()`, once per frame right before `display.update()`; `tests/test_night_mode.py`).
 - Two built-in safety mechanisms exist specifically because this runs headless/unattended on a

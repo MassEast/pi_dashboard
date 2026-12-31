@@ -18,6 +18,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import PiDashboard as P  # noqa: E402
 
+P.PARTY_ENABLED = False  # the Silvester party screen would replace the home screen on 31.12./1.1.
+
 calls = []
 P.os.system = lambda cmd: calls.append(cmd) or 0
 P.schedule_emotion_prompt = lambda source: None

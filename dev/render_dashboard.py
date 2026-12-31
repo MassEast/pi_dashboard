@@ -36,6 +36,8 @@ import pygame  # noqa: E402
 import PiDashboard as P  # noqa: E402
 from games import party_games  # noqa: E402
 
+P.PARTY_ENABLED = False  # the Silvester party screen would replace the home screen on 31.12./1.1.
+
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 FAKE = "--fake" in sys.argv[1:]
 OUT_DIR = ARGS[0] if ARGS else tempfile.mkdtemp(prefix="pidashboard_render_")

@@ -201,6 +201,18 @@
     "ENABLED": false,
     "ONE_IN": 5
   },
+  "PARTY_MODE": {
+    "ENABLED": false,
+    "FROM": "12-31 14:00",
+    "TO": "01-01 14:00",
+    "NORMAL_ONE_IN": 10,
+    "SHUFFLE_ONE_IN": 10,
+    "AFTER_FIRST_ONLY_UNTIL": "02:00",
+    "HEADLINES_BEFORE": ["Silvester!", "Noch schnell ins Leaderboard?"],
+    "HEADLINES_AFTER": ["Frohes Neues!"],
+    "AFM_TEXT_BEFORE": "Noch schnell in {year}: wie atzig fotzig mausig bist du?",
+    "AFM_TEXT_AFTER": "Wie atzig fotzig mausig bist du in {year}?"
+  },
   "ENV": "Pi",
   "LOG_TO_FILES": false,
   "LOG_UPTIME": true

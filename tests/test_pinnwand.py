@@ -25,6 +25,8 @@ import fake_moabeats_server as fake  # noqa: E402
 import PiDashboard as P  # noqa: E402
 from kiosk import pinnwand  # noqa: E402
 
+P.PARTY_ENABLED = False  # the Silvester party screen would replace the home screen on 31.12./1.1.
+
 OUT = sys.argv[1] if len(sys.argv) > 1 else None
 server = fake.start()
 threading.Thread(target=server.serve_forever, daemon=True).start()

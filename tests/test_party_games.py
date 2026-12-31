@@ -38,6 +38,8 @@ import pygame  # noqa: E402
 from games import party_games  # noqa: E402
 import PiDashboard as P  # noqa: E402
 
+P.PARTY_ENABLED = False  # the Silvester party screen would replace the home screen on 31.12./1.1.
+
 OUT_DIR = tempfile.mkdtemp(prefix="pidashboard_games_")
 FRAME = 1.0 / 30
 # Never touch the real logs/game_highscores.json.

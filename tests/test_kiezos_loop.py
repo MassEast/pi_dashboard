@@ -33,6 +33,8 @@ import pygame  # noqa: E402
 import PiDashboard as P  # noqa: E402
 from games import party_games  # noqa: E402
 
+P.PARTY_ENABLED = False  # the Silvester party screen would replace the home screen on 31.12./1.1.
+
 LOGGED = []
 P.append_emotion_event = lambda *a, **k: LOGGED.append(k) or k
 os.system = lambda cmd: 0  # no xset on a laptop / in CI

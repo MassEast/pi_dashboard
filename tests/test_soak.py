@@ -23,6 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from games import party_games  # noqa: E402
 import PiDashboard as P  # noqa: E402
 
+P.PARTY_ENABLED = False  # the Silvester party screen would replace the home screen on 31.12./1.1.
+
 ROUNDS = int(sys.argv[1]) if len(sys.argv) > 1 else 30
 party_games.configure(tempfile.mkdtemp(prefix="soak_scores_"))
 P.append_emotion_event = lambda *a, **k: {}

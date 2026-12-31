@@ -26,6 +26,8 @@ from games import party_games  # noqa: E402
 import PiDashboard as P  # noqa: E402
 import render_dashboard as R  # noqa: E402  (fake_data for a populated home screen)
 
+P.PARTY_ENABLED = False  # the Silvester party screen would replace the home screen on 31.12./1.1.
+
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scratch", "night_mode")
 os.makedirs(OUT, exist_ok=True)
 party_games.configure(tempfile.mkdtemp(prefix="night_scores_"))

@@ -314,6 +314,7 @@ def wake_display(source, reason=None):
     logger.info(f"Display woken up by {source}")
     os.system("xset s reset")
     os.system("xset dpms force on")
+    roll_party_screen(f"wake-{source}")
     if source == "motion":
         maybe_start_egg()
     schedule_emotion_prompt(source)
@@ -2708,7 +2709,7 @@ def get_results_url():
 def schedule_emotion_prompt(source):
     global EMOTION_PENDING_TRIGGER
 
-    if not EMOTION_ENABLED:
+    if not EMOTION_ENABLED or party_active():  # guests at the party, not the WG's mood
         return
 
     now = time.time()
@@ -3249,8 +3250,7 @@ def draw_games_menu():
     highlighted), the other favourites, then "Weitere Spiele". Scrolls by
     dragging the list or with the Win95 scrollbar arrows; a card starts its
     game when the finger lifts without having scrolled (handle_games_menu_release)."""
-    global GAMES_MENU_RECTS, GAMES_MENU_CLOSE_RECT, GAMES_MENU_TITLE_X, GAMES_MENU_SCROLL, GAMES_MENU_MAX_SCROLL
-    global GAMES_MENU_SHOW, GAMES_MENU_LIST_RECT, GAMES_MENU_ARROW_RECTS
+    global GAMES_MENU_CLOSE_RECT, GAMES_MENU_TITLE_X
 
     if not GAMES_MENU_OPEN:
         return
@@ -3259,10 +3259,20 @@ def draw_games_menu():
     inner = K.dialog(tft_surf, win, "spiele.exe", icon="games")
     GAMES_MENU_TITLE_X = K.close_box(win)
     K.t95(tft_surf, "Doppeltippen... ach, einmal reicht.", 15, (inner.x + 4, inner.y + 2), color=K.F_DARK, bold=False)
+    _draw_games_list(pygame.Rect(inner.x, inner.y + 28, inner.w, inner.bottom - 48 - (inner.y + 28)))
+    GAMES_MENU_CLOSE_RECT = K.button(tft_surf, pygame.Rect(inner.right - 130, inner.bottom - 40, 130, 40), "Schließen", size=16)
+
+
+def _draw_games_list(area, layout=None):
+    """The scrollable games list + Win95 scrollbar inside area (spiele.exe and
+    the party screen, whose layout is party_games_layout()); fills the
+    GAMES_MENU_* hit rects and scroll limits."""
+    global GAMES_MENU_RECTS, GAMES_MENU_SCROLL, GAMES_MENU_MAX_SCROLL
+    global GAMES_MENU_SHOW, GAMES_MENU_LIST_RECT, GAMES_MENU_ARROW_RECTS
     bar_w = 30
-    view = pygame.Rect(inner.x, inner.y + 28, inner.w - bar_w - 6, inner.bottom - 48 - (inner.y + 28))
+    view = pygame.Rect(area.x, area.y, area.w - bar_w - 6, area.h)
     GAMES_MENU_LIST_RECT = view
-    items, total = games_menu_layout()
+    items, total = (layout or games_menu_layout)()
     GAMES_MENU_MAX_SCROLL = max(0, total - view.h)
     if GAMES_MENU_SHOW is not None:
         for kind, key, _, _, _, y, h in items:
@@ -3322,8 +3332,6 @@ def draw_games_menu():
         thumb_y = lane.y + int((lane.h - thumb_h) * GAMES_MENU_SCROLL / GAMES_MENU_MAX_SCROLL)
         K.bevel(tft_surf, pygame.Rect(lane.x, thumb_y, bar_w, thumb_h))
     GAMES_MENU_ARROW_RECTS = arrows
-
-    GAMES_MENU_CLOSE_RECT = K.button(tft_surf, pygame.Rect(inner.right - 130, inner.bottom - 40, 130, 40), "Schließen", size=16)
     GAMES_MENU_RECTS = rects
 
 
@@ -3343,7 +3351,7 @@ def draw_active_game():
 
 
 def handle_games_menu_click(mx, my):
-    global GAMES_LAST_ACTIVITY_TS, GAMES_MENU_PRESS
+    global GAMES_LAST_ACTIVITY_TS
     if not GAMES_MENU_OPEN:
         return False
     GAMES_LAST_ACTIVITY_TS = time.time()
@@ -3351,13 +3359,25 @@ def handle_games_menu_click(mx, my):
         if rect and rect.collidepoint((mx, my)):
             close_games("close-button")
             return True
+    _games_list_press(mx, my)
+    return True  # modal: swallow every other tap
+
+
+def _games_list_press(mx, my):
+    """A tap on the games list (spiele.exe or the party screen): scrollbar
+    arrows scroll, a press in the list starts a possible drag/tap."""
+    global GAMES_MENU_PRESS
     for rect, step in GAMES_MENU_ARROW_RECTS:
         if rect.collidepoint((mx, my)):
             games_menu_scroll_by(step * (GAMES_MENU_CARD_H + GAMES_MENU_GAP))
-            return True
+            return
     if GAMES_MENU_LIST_RECT and GAMES_MENU_LIST_RECT.collidepoint((mx, my)):
         GAMES_MENU_PRESS = [mx, my, GAMES_MENU_SCROLL, False]  # a card starts on release, so a swipe can scroll
-    return True  # modal: swallow every other tap
+
+
+def games_list_shown():
+    """The games list is on screen: spiele.exe, or the bare party screen."""
+    return GAMES_MENU_OPEN or (party_screen_shown() and not dashboard_overlay_open() and not _kiez_fullscreen_open())
 
 
 def games_menu_scroll_by(dy):
@@ -3368,7 +3388,7 @@ def games_menu_scroll_by(dy):
 def handle_games_menu_motion(mx, my):
     """Finger moving with a press in the spiele.exe list: past GAMES_MENU_DRAG_SLOP it scrolls."""
     global GAMES_MENU_SCROLL, GAMES_LAST_ACTIVITY_TS
-    if not GAMES_MENU_OPEN or GAMES_MENU_PRESS is None:
+    if not games_list_shown() or GAMES_MENU_PRESS is None:
         return
     x0, y0, scroll0, moved = GAMES_MENU_PRESS
     if not moved and abs(my - y0) < GAMES_MENU_DRAG_SLOP:
@@ -3382,7 +3402,7 @@ def handle_games_menu_release():
     """Finger lifted: a press that didn't scroll starts the card it began on."""
     global GAMES_MENU_PRESS
     press, GAMES_MENU_PRESS = GAMES_MENU_PRESS, None
-    if not GAMES_MENU_OPEN or press is None or press[3]:
+    if not games_list_shown() or press is None or press[3]:
         return
     for rect, key in GAMES_MENU_RECTS:
         if rect.collidepoint((press[0], press[1])):
@@ -5992,6 +6012,11 @@ def draw_home():
         return
     if _kiez_fullscreen_open():
         return
+    if party_screen_shown():
+        draw_party_screen(now)
+        if DADA is not None:
+            draw_dada()
+        return
 
     key = (int(time.time() // 2), tuple(MINIMIZED), time.time() < SEV_UNTIL, START_MENU_OPEN)
     if HOME_CACHE is None or key != HOME_CACHE_KEY:
@@ -6024,6 +6049,8 @@ def draw_home():
 
 def _start_menu_items():
     items = []
+    if party_active():
+        items.append(("heart", "Party!", "party"))
     if GAMES_ENABLED:
         items.append(("games", "Spiele", "games_sub"))
     if QUIZ_ENABLED:
@@ -6098,7 +6125,7 @@ def close_start_menu():
 
 def _start_menu_action(action):
     global START_SUBMENU_OPEN, WIFI_QR_VISIBLE, WIFI_QR_OPENED_AT
-    global EMOTION_RESULTS_VISIBLE, EMOLOG_QR_OPENED_AT, SHUTDOWN_VISIBLE, SHUTDOWN_OPENED_AT
+    global EMOTION_RESULTS_VISIBLE, EMOLOG_QR_OPENED_AT, SHUTDOWN_VISIBLE, SHUTDOWN_OPENED_AT, PARTY_SCREEN
     logger.info(f"Start menu: {action}")
     if action == "games_sub":
         START_SUBMENU_OPEN = not START_SUBMENU_OPEN
@@ -6108,6 +6135,8 @@ def _start_menu_action(action):
         open_games_menu(show="__more__")  # the full list, scrolled to the games not in this submenu
     elif action.startswith("game:"):
         start_game(action[len("game:"):])
+    elif action == "party":
+        PARTY_SCREEN = True
     elif action == "quiz":
         activate_quiz()
     elif action == "putz":
@@ -6361,6 +6390,228 @@ def handle_home_click(mx, my):
     return False
 
 
+# ---------------------------------------------------------------- Party mode (Silvester)
+# During PARTY_MODE's window (every year, "MM-DD HH:MM" FROM..TO, may wrap the
+# year) the home screen is a party screen most of the time: the texts below,
+# a big AFM-Test button and the scrollable games list (the spiele.exe list,
+# same scroll/press state). 1 in NORMAL_ONE_IN rolls (on wake, and every
+# PARTY_ROLL_SECONDS without a tap) shows the normal KiezOS desktop instead;
+# its Start menu has "Party!" to come back. No emotion prompt in the window
+# (guests' moods don't belong in the WG's log); PIR surprises stay.
+PARTY_CONFIG = config.get("PARTY_MODE", {})
+PARTY_ENABLED = PARTY_CONFIG.get("ENABLED", False)
+PARTY_FROM = PARTY_CONFIG.get("FROM", "12-31 14:00")
+PARTY_TO = PARTY_CONFIG.get("TO", "01-01 14:00")
+PARTY_NORMAL_ONE_IN = max(1, int(PARTY_CONFIG.get("NORMAL_ONE_IN", 10)))
+PARTY_ROLL_SECONDS = 60  # re-roll this often once nobody tapped for that long
+PARTY_HEADLINE_SECONDS = 8
+# The party screen's games list: most played first (leaderboard entries over all
+# of a game's lists), 1 in SHUFFLE_ONE_IN rolls in a random order instead.
+PARTY_SHUFFLE_ONE_IN = max(1, int(PARTY_CONFIG.get("SHUFFLE_ONE_IN", 10)))
+PARTY_SHUFFLE = None  # None = most played first, else the random order's seed
+# The texts live only in config.json (some are private): headlines rotate every
+# PARTY_HEADLINE_SECONDS; *_BEFORE until midnight, *_AFTER from midnight on;
+# {year} in the AFM texts is the current calendar year (2026 before midnight, 2027 after).
+# From midnight to AFTER_FIRST_ONLY_UNTIL only the first HEADLINES_AFTER line shows.
+if PARTY_ENABLED:
+    PARTY_HEADLINES = (PARTY_CONFIG["HEADLINES_BEFORE"], PARTY_CONFIG["HEADLINES_AFTER"])
+    PARTY_AFM_TEXT = (PARTY_CONFIG["AFM_TEXT_BEFORE"], PARTY_CONFIG["AFM_TEXT_AFTER"])
+PARTY_AFTER_FIRST_ONLY_UNTIL = PARTY_CONFIG.get("AFTER_FIRST_ONLY_UNTIL", "02:00")
+PARTY_SCREEN = False
+PARTY_WAS_ACTIVE = False
+PARTY_NEXT_ROLL = 0.0
+PARTY_LAST_TAP_TS = 0.0
+PARTY_RECTS = {}
+PARTY_SPARKS = []  # [x, y, vx, vy, born, color]
+PARTY_NEXT_ROCKET = 0.0
+PARTY_LAST_TICK = 0.0
+PARTY_SKY = None
+PARTY_COLORS = [(255, 208, 72), (255, 130, 200), (110, 175, 255), (160, 255, 160), (255, 255, 255), (255, 120, 80)]
+
+
+def party_active(now=None):
+    if not PARTY_ENABLED:
+        return False
+    t = (now or datetime.datetime.now()).strftime("%m-%d %H:%M")
+    return PARTY_FROM <= t or t < PARTY_TO if PARTY_FROM > PARTY_TO else PARTY_FROM <= t < PARTY_TO
+
+
+def party_screen_shown():
+    return PARTY_SCREEN and party_active() and not DISPLAY_BLANK
+
+
+def roll_party_screen(reason):
+    global PARTY_SCREEN, PARTY_NEXT_ROLL, PARTY_SHUFFLE, GAMES_MENU_SCROLL
+    PARTY_SCREEN = party_active() and random.randrange(PARTY_NORMAL_ONE_IN) != 0
+    PARTY_SHUFFLE = random.randrange(1 << 30) if random.randrange(PARTY_SHUFFLE_ONE_IN) == 0 else None
+    PARTY_NEXT_ROLL = time.time() + PARTY_ROLL_SECONDS
+    if not GAMES_MENU_OPEN:
+        GAMES_MENU_SCROLL = 0
+    logger.info(f"Party mode roll ({reason}): {'party screen' if PARTY_SCREEN else 'normal screen'}, "
+                f"games {'shuffled' if PARTY_SHUFFLE is not None else 'most played first'}")
+
+
+def party_play_count(name):
+    """Leaderboard entries of a game over all its lists (one per mode: "NAME", "NAME TAGESLADUNG", ...)."""
+    return sum(len(v) for k, v in party_games.HIGHSCORES.items() if k == name or k.startswith(name + " "))
+
+
+def party_games_layout():
+    """The party screen's games list (same item format as games_menu_layout()):
+    all games as cards, most played first, or shuffled (PARTY_SHUFFLE)."""
+    entries = [(g.NAME, g.NAME, g.ICON, g) for g in party_games.GAMES] + [("merz", "MERZ", "merz", party_games.MerzResult)]
+    if PARTY_SHUFFLE is not None:
+        random.Random(PARTY_SHUFFLE).shuffle(entries)
+    else:
+        entries.sort(key=lambda e: -party_play_count(e[1]))  # stable: ties keep the menu order
+    items, y = [], 0
+    for key, name, icon, record in entries:
+        items.append(("card", key, name, icon, record, y, GAMES_MENU_CARD_H))
+        y += GAMES_MENU_CARD_H + GAMES_MENU_GAP
+    return items, max(0, y - GAMES_MENU_GAP)
+
+
+def update_party():
+    """Called every frame: party screen on when the window starts, off when it
+    ends, re-rolled every PARTY_ROLL_SECONDS while nobody is tapping and only
+    the bare desktop / party screen is up (the display rarely blanks with a
+    room full of people, so wakes alone would hardly ever roll)."""
+    global PARTY_WAS_ACTIVE, PARTY_SCREEN
+    active = party_active()
+    if active != PARTY_WAS_ACTIVE:
+        PARTY_WAS_ACTIVE = active
+        PARTY_SCREEN = active
+        logger.info(f"Party mode {'started' if active else 'ended'}")
+    now = time.time()
+    if (
+        active
+        and not DISPLAY_BLANK
+        and now >= PARTY_NEXT_ROLL
+        and now - PARTY_LAST_TAP_TS > PARTY_ROLL_SECONDS
+        and not dashboard_overlay_open()
+        and HOME_WINDOW is None
+        and not START_MENU_OPEN
+        and DADA is None
+    ):
+        roll_party_screen("idle")
+
+
+def _party_sky():
+    global PARTY_SKY
+    if PARTY_SKY is None:
+        PARTY_SKY = pygame.Surface((DISPLAY_WIDTH, DISPLAY_HEIGHT))
+        for y in range(DISPLAY_HEIGHT):
+            t = y / DISPLAY_HEIGHT
+            pygame.draw.line(PARTY_SKY, (int(12 + 60 * t), int(4 + 18 * t), int(34 + 90 * t)), (0, y), (DISPLAY_WIDTH, y))
+        rng = random.Random(161)
+        for _ in range(90):
+            PARTY_SKY.set_at((rng.randrange(DISPLAY_WIDTH), rng.randrange(DISPLAY_HEIGHT // 2)), (200, 190, 255))
+    return PARTY_SKY
+
+
+def _party_fireworks(now, after_midnight):
+    """Pixel rockets bursting in the top part; more of them right after midnight."""
+    global PARTY_NEXT_ROCKET, PARTY_LAST_TICK
+    dt = min(0.2, now - PARTY_LAST_TICK) if PARTY_LAST_TICK else 0.0
+    PARTY_LAST_TICK = now
+    if now >= PARTY_NEXT_ROCKET:
+        cx, cy = random.randrange(40, DISPLAY_WIDTH - 40), random.randrange(30, 190)
+        color = random.choice(PARTY_COLORS)
+        for i in range(36):
+            angle = i / 36 * 2 * math.pi
+            speed = random.uniform(60, 130)
+            PARTY_SPARKS.append([cx, cy, math.cos(angle) * speed, math.sin(angle) * speed, now, color])
+        PARTY_NEXT_ROCKET = now + (random.uniform(0.3, 0.8) if after_midnight else random.uniform(0.9, 2.0))
+    alive = []
+    for spark in PARTY_SPARKS:
+        age = now - spark[4]
+        if age > 1.6:
+            continue
+        spark[0] += spark[2] * dt
+        spark[1] += spark[3] * dt
+        spark[3] += 70 * dt  # gravity
+        fade = 1 - age / 1.6
+        r, g, b = spark[5]
+        pygame.draw.rect(tft_surf, (int(r * fade), int(g * fade), int(b * fade)), (int(spark[0]), int(spark[1]), 4, 4))
+        alive.append(spark)
+    PARTY_SPARKS[:] = alive
+
+
+def _party_year(now):
+    """The year being celebrated: the next one before midnight, the new one after."""
+    return now.year + 1 if now.month == 12 else now.year
+
+
+def party_headline(now):
+    """The headline shown now: rotating through the list for before/after
+    midnight, only the first after-midnight one until AFTER_FIRST_ONLY_UNTIL."""
+    after = now.month == 1
+    headlines = PARTY_HEADLINES[after]
+    if after and now.strftime("%H:%M") < PARTY_AFTER_FIRST_ONLY_UNTIL:
+        headlines = headlines[:1]
+    return headlines[int(time.time() // PARTY_HEADLINE_SECONDS) % len(headlines)]
+
+
+def draw_party_screen(now):
+    """The party home screen: headline + countdown, AFM-Test button, the games
+    list (spiele.exe's, scrollable), a button to the normal desktop."""
+    global PARTY_RECTS
+    after = now.month == 1
+    year = _party_year(now)
+    tft_surf.blit(_party_sky(), (0, 0))
+    _party_fireworks(time.time(), after)
+    rects = {}
+
+    headline = party_headline(now)
+    for size in (30, 26, 22, 19):  # the largest that fits above the countdown
+        lines = K.wrap(headline, size, DISPLAY_WIDTH - 40)
+        step = int(size * 1.6)
+        if len(lines) * step <= 132:
+            break
+    y = 30
+    for line in lines:
+        K.wordart(tft_surf, line, size, (DISPLAY_WIDTH // 2, y + step // 2), wave=3)
+        y += step
+    y = max(y, 120)
+    if not after:
+        left = int((datetime.datetime(year, 1, 1) - now).total_seconds())
+        countdown = f"{left // 3600}:{left % 3600 // 60:02d}:{left % 60:02d}"
+        K.t95(tft_surf, countdown, 34 if left > 60 else 60, (DISPLAY_WIDTH // 2, y + 4), color=(255, 208, 72), anchor="midtop")
+        K.t95(tft_surf, f"bis {year}", 16, (DISPLAY_WIDTH // 2, y + (44 if left > 60 else 70)), color=(200, 170, 255), bold=False, anchor="midtop")
+
+    if QUIZ_ENABLED:
+        afm = pygame.Rect(16, 238, DISPLAY_WIDTH - 32, 112)
+        K.button(tft_surf, afm, "", face=K.F_ACCENT)
+        tft_surf.blit(K.menu_icon("quiz", 56), (afm.x + 12, afm.centery - 28))
+        K.t95(tft_surf, "AFM-TEST", 22, (afm.x + 80, afm.y + 10), color=(255, 208, 72))
+        for i, line in enumerate(K.wrap(PARTY_AFM_TEXT[after].format(year=now.year), 15, afm.right - 12 - (afm.x + 80))[:4]):
+            K.t95(tft_surf, line, 15, (afm.x + 80, afm.y + 40 + i * 17), color=(255, 255, 255))
+        rects["afm"] = afm
+
+    inner = K.window(tft_surf, pygame.Rect(16, 362, DISPLAY_WIDTH - 32, 372), "spiele.exe", icon="games", buttons=None)
+    _draw_games_list(pygame.Rect(inner.x, inner.y + 2, inner.w, inner.h - 4), party_games_layout)
+
+    rects["normal"] = K.button(tft_surf, pygame.Rect(16, DISPLAY_HEIGHT - 56, 200, 44), "Bus & Wetter", size=17)
+    K.t95(tft_surf, now.strftime("%H:%M"), 24, (DISPLAY_WIDTH - 20, DISPLAY_HEIGHT - 48), color=(220, 160, 255), anchor="topright")
+    PARTY_RECTS = rects
+
+
+def handle_party_click(mx, my):
+    """Taps on the party screen (runs where handle_home_click would)."""
+    global PARTY_SCREEN
+    if not party_screen_shown() or dashboard_overlay_open() or HOME_WINDOW is not None:
+        return False
+    if PARTY_RECTS.get("afm") and PARTY_RECTS["afm"].collidepoint((mx, my)):
+        activate_quiz()
+        return True
+    if PARTY_RECTS.get("normal") and PARTY_RECTS["normal"].collidepoint((mx, my)):
+        PARTY_SCREEN = False
+        logger.info("Party screen -> normal screen (button)")
+        return True
+    _games_list_press(mx, my)
+    return True
+
+
 def update_kiez_timeouts():
     """Called every frame: auto-close/expire the KiezOS bits."""
     global DADA, SHUTDOWN_VISIBLE, EGG
@@ -6508,6 +6759,8 @@ def handle_tap(mx, my):
     """All tap handlers after the emergency exit, in priority order; True if
     one of them consumed the tap (otherwise loop() wakes a blank display).
     Overlay handlers swallow every tap while their overlay is open."""
+    global PARTY_LAST_TAP_TS
+    PARTY_LAST_TAP_TS = time.time()
     # Cleaning-day fullscreen (display "blank"): chore rows open the
     # checklist detail screen instead of waking the dashboard. Early, so
     # stale rects of the hidden dashboard can't steal these taps.
@@ -6522,6 +6775,7 @@ def handle_tap(mx, my):
         or handle_merz_click(mx, my)
         or handle_game_click(mx, my)
         or handle_games_menu_click(mx, my)
+        or handle_party_click(mx, my)
         or handle_home_click(mx, my)
     )
 
@@ -6717,6 +6971,7 @@ def loop():
         update_chore_screen_timeout()
         update_games_timeout()
         update_kiez_timeouts()
+        update_party()
         if DISPLAY_BLANK and EMOTION_PROMPT_VISIBLE:
             dismiss_emotion_prompt("display-blank")
         elif EMOTION_PROMPT_VISIBLE:

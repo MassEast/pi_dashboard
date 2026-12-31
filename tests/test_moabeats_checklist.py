@@ -36,6 +36,8 @@ import pygame  # noqa: E402
 import PiDashboard as P  # noqa: E402
 import fake_moabeats_server  # noqa: E402
 
+P.PARTY_ENABLED = False  # the Silvester party screen would replace the home screen on 31.12./1.1.
+
 OUT_DIR = tempfile.mkdtemp(prefix="pidashboard_checklist_")
 SECRET = "test-secret"
 
